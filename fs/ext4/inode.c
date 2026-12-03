@@ -4238,6 +4238,10 @@ struct inode *ext4_iget(struct super_block *sb, unsigned long ino)
 				sizeof(ei->i_data) - 1);
 		} else {
 			inode->i_op = &ext4_symlink_inode_operations;
+			/* Keep symlink pages out of highmem: the encrypted
+			 * name is decrypted through a scatterlist (sg_init_one),
+			 * which needs a lowmem address (upstream inode_nohighmem). */
+			mapping_set_gfp_mask(inode->i_mapping, GFP_USER);
 			ext4_set_aops(inode);
 		}
 	} else if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode) ||

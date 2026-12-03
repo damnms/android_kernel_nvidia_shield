@@ -3124,6 +3124,8 @@ static int ext4_symlink(struct inode *dir,
 
 	if ((disk_link.len > EXT4_N_BLOCKS * 4)) {
 		inode->i_op = &ext4_symlink_inode_operations;
+		/* see ext4_iget(): symlink pages must not be in highmem */
+		mapping_set_gfp_mask(inode->i_mapping, GFP_USER);
 		ext4_set_aops(inode);
 		/*
 		 * We cannot call page_symlink() with transaction started
