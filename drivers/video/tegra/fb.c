@@ -102,6 +102,9 @@ int tegra_fb_release_fbmem(struct tegra_fb_info *info)
 
 		info->phys_start = 0;
 		info->win.virt_addr = NULL;
+		/* fb_read() and fb_write() check only this pointer */
+		if (info->info)
+			info->info->screen_base = NULL;
 	}
 	return 0;
 }
