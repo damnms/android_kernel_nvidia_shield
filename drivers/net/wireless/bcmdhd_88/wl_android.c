@@ -740,9 +740,13 @@ int wl_android_wifi_on(struct net_device *dev)
 			if (dhd_dev_init_ioctl(dev) < 0)
 				ret = -EFAULT;
 		}
+		/* Set even on failure, wl_android_wifi_off() powers down by it */
 		g_wifi_on = TRUE;
 #ifdef CONFIG_BCMDHD_CUSTOM_SYSFS_TEGRA
-		TEGRA_SYSFS_HISTOGRAM_STAT_INC(wifi_on_success);
+		if (ret)
+			TEGRA_SYSFS_HISTOGRAM_STAT_INC(wifi_on_fail);
+		else
+			TEGRA_SYSFS_HISTOGRAM_STAT_INC(wifi_on_success);
 #endif
 	}
 
