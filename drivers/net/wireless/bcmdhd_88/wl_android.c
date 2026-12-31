@@ -694,6 +694,9 @@ wl_android_set_mac_address_filter(struct net_device *dev, const char* str)
 	return 0;
 }
 
+/* Power cycles when the chip answers but does not take its firmware */
+#define FW_LOAD_MAX_RETRY	2
+
 /**
  * Global function definitions (declared in wl_android.h)
  */
@@ -701,7 +704,8 @@ wl_android_set_mac_address_filter(struct net_device *dev, const char* str)
 int wl_android_wifi_on(struct net_device *dev)
 {
 	int ret = 0;
-	int retry = POWERUP_MAX_RETRY;
+	int retry;
+	int fw_retry = FW_LOAD_MAX_RETRY;
 
 	printk("%s in\n", __FUNCTION__);
 	if (!dev) {
@@ -714,6 +718,8 @@ int wl_android_wifi_on(struct net_device *dev)
 
 	dhd_net_if_lock(dev);
 	if (!g_wifi_on) {
+powerup:
+		retry = POWERUP_MAX_RETRY;
 		do {
 			dhd_customer_gpio_wlan_ctrl(WLAN_RESET_ON);
 			ret = sdioh_start(NULL, 0);
@@ -736,6 +742,17 @@ int wl_android_wifi_on(struct net_device *dev)
 		}
 		ret = dhd_dev_reset(dev, FALSE);
 		sdioh_start(NULL, 1);
+		if (ret && fw_retry-- > 0) {
+			DHD_ERROR(("%s: chip start failed (%d), power cycle\n",
+				__FUNCTION__, ret));
+#ifdef CONFIG_BCMDHD_CUSTOM_SYSFS_TEGRA
+			TEGRA_SYSFS_HISTOGRAM_STAT_INC(wifi_on_retry);
+#endif
+			sdioh_stop(NULL);
+			dhd_customer_gpio_wlan_ctrl(WLAN_RESET_OFF);
+			OSL_SLEEP(500);
+			goto powerup;
+		}
 		if (!ret) {
 			if (dhd_dev_init_ioctl(dev) < 0)
 				ret = -EFAULT;
