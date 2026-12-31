@@ -29,4 +29,16 @@ struct bluedroid_pm_platform_data {
 	int resume_min_frequency;
 };
 
+/* Parts of the Bluetooth/WLAN combo chip, see bt_wlan_power_begin() */
+#define BT_WLAN_PART_WLAN	0x01
+#define BT_WLAN_PART_BT		0x02
+
+#ifdef CONFIG_BLUEDROID_PM
+void bt_wlan_power_begin(unsigned int part, bool on);
+void bt_wlan_power_end(unsigned int part, bool on);
+#else
+static inline void bt_wlan_power_begin(unsigned int part, bool on) { }
+static inline void bt_wlan_power_end(unsigned int part, bool on) { }
+#endif
+
 #endif /* __BLUEDROID_PM_H */
