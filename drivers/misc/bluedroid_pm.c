@@ -38,6 +38,7 @@
 #include <linux/pm_qos.h>
 #include <linux/bluedroid_pm.h>
 #include <linux/delay.h>
+#include <linux/ktime.h>
 #include <linux/timer.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
@@ -89,19 +90,51 @@ static bool bluedroid_pm_blocked = 1;
 static int create_bt_proc_interface(void *drv_data);
 static void remove_bt_proc_interface(void);
 
+/*
+ * WL_REG_ON and BT_REG_ON jointly enable the internal regulators of the
+ * combo chip. Once both are low the regulators have to discharge, otherwise
+ * the chip skips its power-on reset at the next start. Measured on BCM43241:
+ * fails up to 870 ms, works from 907 ms.
+ */
+#define BT_WLAN_DISCHARGE_MS	1500
+
 static DEFINE_MUTEX(bt_wlan_sync);
+static unsigned int bt_wlan_on;
+static bool bt_wlan_discharging;
+static ktime_t bt_wlan_off_time;
 
-void bt_wlan_lock(void)
+/* Call before switching REG_ON of @part, pair with bt_wlan_power_end() */
+void bt_wlan_power_begin(unsigned int part, bool on)
 {
+	s64 off_ms;
+
 	mutex_lock(&bt_wlan_sync);
-}
-EXPORT_SYMBOL(bt_wlan_lock);
+	if (!on || bt_wlan_on || !bt_wlan_discharging)
+		return;
 
-void bt_wlan_unlock(void)
+	off_ms = ktime_to_ms(ktime_sub(ktime_get_boottime(),
+				       bt_wlan_off_time));
+	if (off_ms < BT_WLAN_DISCHARGE_MS)
+		msleep(BT_WLAN_DISCHARGE_MS - off_ms);
+}
+EXPORT_SYMBOL(bt_wlan_power_begin);
+
+void bt_wlan_power_end(unsigned int part, bool on)
 {
+	unsigned int was_on = bt_wlan_on;
+
+	if (on)
+		bt_wlan_on |= part;
+	else
+		bt_wlan_on &= ~part;
+
+	if (was_on && !bt_wlan_on) {
+		bt_wlan_off_time = ktime_get_boottime();
+		bt_wlan_discharging = true;
+	}
 	mutex_unlock(&bt_wlan_sync);
 }
-EXPORT_SYMBOL(bt_wlan_unlock);
+EXPORT_SYMBOL(bt_wlan_power_end);
 
 /** bluedroid_m busy timer */
 static void bluedroid_pm_timer_expire(unsigned long data);
@@ -191,6 +224,7 @@ static int bluedroid_pm_rfkill_set_power(void *data, bool blocked)
 	int ret = 0;
 
 	mdelay(100);
+	bt_wlan_power_begin(BT_WLAN_PART_BT, !blocked);
 	if (blocked) {
 		if (gpio_is_valid(bluedroid_pm->gpio_shutdown))
 			bluedroid_pm_gpio_set_value(
@@ -224,6 +258,7 @@ static int bluedroid_pm_rfkill_set_power(void *data, bool blocked)
 						PM_QOS_CPU_FREQ_MIN,
 						PM_QOS_DEFAULT_VALUE);
 	}
+	bt_wlan_power_end(BT_WLAN_PART_BT, !blocked);
 	bluedroid_pm->is_blocked = blocked;
 	mdelay(100);
 

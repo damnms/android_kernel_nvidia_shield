@@ -19,6 +19,7 @@
 #include <linux/resource.h>
 #include <linux/platform_device.h>
 #include <linux/wlan_plat.h>
+#include <linux/bluedroid_pm.h>
 #include <linux/delay.h>
 #include <linux/gpio.h>
 #include <linux/clk.h>
@@ -289,8 +290,10 @@ static int ardbeg_wifi_power(int on)
 {
 	pr_err("%s: %d\n", __func__, on);
 
+	bt_wlan_power_begin(BT_WLAN_PART_WLAN, on);
 	gpio_set_value(ARDBEG_WLAN_PWR, on);
 	gpio_set_value(ARDBEG_WLAN_RST, on);
+	bt_wlan_power_end(BT_WLAN_PART_WLAN, on);
 	mdelay(100);
 
 	return 0;
