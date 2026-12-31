@@ -728,20 +728,22 @@ static int akm_init_hw(struct akm_state *st)
 		udelay(AKM_HW_DELAY_ROM_ACCESS_US);
 		ret |= akm_i2c_rd(st, st->hal->reg_asa, 3, st->asa);
 		akm_i2c_wr(st, st->hal->reg_mode, AKM_MODE_POWERDOWN);
-		akm_self_test(st);
+		if (!ret) {
+			/* akm_self_test() scales its result with asa_q30 */
+			for (i = 0; i < AXIS_N; i++) {
+				if (!st->asa_q30[i])
+					/* use HW setting if no DT override */
+					st->asa_q30[i] = st->asa[i] + 128;
+				st->asa_q30[i] <<= 30 - st->hal->asa_shift;
+			}
+			akm_self_test(st);
+		}
 		akm_nvi_mpu_bypass_release(st);
 	}
-	if (ret) {
+	if (ret)
 		dev_err(&st->i2c->dev, "%s ERR %d\n", __func__, ret);
-	} else {
+	else
 		st->initd = true;
-		for (i = 0; i < AXIS_N; i++) {
-			if (!st->asa_q30[i])
-				/* use HW setting if no DT override */
-				st->asa_q30[i] = st->asa[i] + 128;
-			st->asa_q30[i] <<= 30 - st->hal->asa_shift;
-		}
-	}
 	return ret;
 }
 
