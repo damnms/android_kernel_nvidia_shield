@@ -1543,6 +1543,7 @@ static int page_cache_read(struct file *file, pgoff_t offset)
 }
 
 #define MMAP_LOTSAMISS  (100)
+#define MMAP_READAROUND_PAGES  (32 * 1024 / PAGE_CACHE_SIZE)
 
 /*
  * Synchronous readahead happens when we don't even find
@@ -1583,6 +1584,7 @@ static void do_sync_mmap_readahead(struct vm_area_struct *vma,
 	 * mmap read-around
 	 */
 	ra_pages = max_sane_readahead(ra->ra_pages);
+	ra_pages = min_t(unsigned long, ra_pages, MMAP_READAROUND_PAGES);
 	ra->start = max_t(long, 0, offset - ra_pages / 2);
 	ra->size = ra_pages;
 	ra->async_size = ra_pages / 4;
